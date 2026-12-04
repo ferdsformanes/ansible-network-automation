@@ -1,0 +1,26 @@
+---
+- name: Get device inventory from Nautobot
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/"
+    nautobot_token: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+  tasks:
+
+    - name: Get devices from Nautobot
+      ansible.builtin.uri:
+        url: "{{ nautobot_url }}"
+        method: GET
+        headers:
+          Authorization: "Token {{ nautobot_token }}"
+          Accept: "application/json"
+        return_content: true
+        validate_certs: false
+        status_code: 200
+      register: nautobot_response
+
+    - name: Display device inventory
+      ansible.builtin.debug:
+        var: nautobot_response.json.results
