@@ -20,7 +20,7 @@
         validate_certs: false
         status_code: 200
       register: nautobot_response
-
-    - name: Display device inventory
+      
+    - name: Display important device inventory details
       ansible.builtin.debug:
-        var: nautobot_response.json.results
+        msg: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.label, Role: role.name, Location: location.name}') }}"
