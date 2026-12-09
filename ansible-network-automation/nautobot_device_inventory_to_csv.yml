@@ -5,7 +5,7 @@
   gather_facts: false
 
   vars:
-    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/"
+    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/?depth=1"
     nautobot_token: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
   tasks:
@@ -24,7 +24,7 @@
 
     - name: Filter important device inventory details
       ansible.builtin.set_fact:
-        device_inventory: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.label, Role: role.name, Location: location.name}') }}"
+        device_inventory: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.display, Role: role.display, Location: location.display}') }}"
 
     - name: Export device inventory to CSV
       ansible.builtin.copy:
