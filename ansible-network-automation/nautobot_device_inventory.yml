@@ -1,10 +1,11 @@
+
 ---
 - name: Get device inventory from Nautobot
   hosts: localhost
   gather_facts: false
 
   vars:
-    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/"
+    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/?depth=1"
     nautobot_token: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
   tasks:
@@ -20,7 +21,7 @@
         validate_certs: false
         status_code: 200
       register: nautobot_response
-      
+
     - name: Display important device inventory details
       ansible.builtin.debug:
-        msg: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.label, Role: role.name, Location: location.name}') }}"
+        msg: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.display, Role: role.display, Location: location.display}') }}"
