@@ -1,0 +1,36 @@
+
+---
+- name: Get device inventory from Nautobot
+  hosts: localhost
+  gather_facts: false
+
+  vars:
+    nautobot_url: "https://demo.nautobot.com/api/dcim/devices/"
+    nautobot_token: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+  tasks:
+
+    - name: Get devices from Nautobot
+      ansible.builtin.uri:
+        url: "{{ nautobot_url }}"
+        method: GET
+        headers:
+          Authorization: "Token {{ nautobot_token }}"
+          Accept: "application/json"
+        return_content: true
+        validate_certs: false
+        status_code: 200
+      register: nautobot_response
+
+    - name: Filter important device inventory details
+      ansible.builtin.set_fact:
+        device_inventory: "{{ nautobot_response.json.results | community.general.json_query('[].{Device: name, Status: status.label, Role: role.name, Location: location.name}') }}"
+
+    - name: Export device inventory to CSV
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/nautobot_device_inventory.csv"
+        content: |
+          Device,Status,Role,Location
+          {% for device in device_inventory %}
+          {{ device.Device }},{{ device.Status }},{{ device.Role }},{{ device.Location }}
+          {% endfor %}
