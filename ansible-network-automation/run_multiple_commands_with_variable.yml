@@ -1,0 +1,20 @@
+---
+- name: Run Cisco IOS commands using a variable
+  hosts: cisco_ios
+  gather_facts: false
+
+  # Variables store values that can be reused in the playbook
+  vars:
+    cli_commands:
+      - show clock
+      - show ip interface brief
+
+  tasks:
+    - name: Run CLI commands
+      cisco.ios.ios_command:
+        commands: "{{ cli_commands }}"
+      register: output
+
+    - name: Display command output
+      ansible.builtin.debug:
+        var: output.stdout_lines
