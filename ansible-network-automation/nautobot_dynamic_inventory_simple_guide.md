@@ -21,23 +21,7 @@ ansible-galaxy collection install networktocode.nautobot
 python -m pip install pynautobot
 ```
 
-## Step 2: Set your Nautobot API token
-
-Linux/macOS:
-
-```bash
-export NAUTOBOT_TOKEN="your-nautobot-api-token"
-```
-
-Windows PowerShell:
-
-```powershell
-$env:NAUTOBOT_TOKEN = "your-nautobot-api-token"
-```
-
-Keep your real token private.
-
-## Step 3: Create the dynamic inventory file
+## Step 2: Create the dynamic inventory file
 
 Create a file named `nautobot_inventory.yml`:
 
@@ -46,7 +30,7 @@ Create a file named `nautobot_inventory.yml`:
 plugin: networktocode.nautobot.inventory
 
 api_endpoint: "https://demo.nautobot.com"
-token: "{{ lookup('env', 'NAUTOBOT_TOKEN') }}"
+token: "YOUR_NAUTOBOT_API_TOKEN"
 validate_certs: false
 
 compose:
@@ -55,29 +39,42 @@ compose:
   nautobot_location: location.display
 ```
 
-This file tells Ansible how to connect to Nautobot and retrieve devices.
+**Important:** Replace `YOUR_NAUTOBOT_API_TOKEN` with your actual Nautobot API token.
+
+In this example, we are hardcoding the API token directly into the YAML file instead of using an environment variable.
 
 The `compose` section creates three variables for each device:
 
-- `nautobot_status`
-- `nautobot_role`
-- `nautobot_location`
+- `nautobot_status` – Device status.
+- `nautobot_role` – Device role.
+- `nautobot_location` – Device location.
 
-## Step 4: Test the inventory
+## Step 3: Test the dynamic inventory
 
-Run:
+Run the following command:
 
 ```bash
 ansible-inventory -i nautobot_inventory.yml --list
 ```
 
-Ansible should display the devices retrieved from Nautobot.
+Ansible should display the devices retrieved directly from Nautobot.
 
-If it fails, check your API token, Nautobot URL, and installed collection.
+If it fails, check the following:
 
-## Step 5: Create the CSV export playbook
+- Nautobot API URL.
+- API token.
+- Installed Ansible collection.
+- Python dependencies.
 
-Create a file named `export_inventory.yml`:
+You can also display the inventory groups:
+
+```bash
+ansible-inventory -i nautobot_inventory.yml --graph
+```
+
+## Step 4: Create the CSV export playbook
+
+Create another file named `export_inventory.yml`:
 
 ```yaml
 ---
@@ -98,27 +95,37 @@ Create a file named `export_inventory.yml`:
       run_once: true
 ```
 
-This playbook:
+### How does this playbook work?
 
-- Uses `hosts: all` to include devices found by Nautobot.
-- Uses `hostvars` to read each device's information.
-- Creates the CSV file on your Ansible control node.
+- `hosts: all` – Includes all devices retrieved from Nautobot.
+- `gather_facts: false` – Prevents Ansible from gathering facts from network devices.
+- `ansible.builtin.copy` – Creates the CSV file.
+- `playbook_dir` – Saves the CSV file in the same directory as the playbook.
+- `hostvars` – Retrieves the variables associated with each device.
+- `delegate_to: localhost` – Creates the CSV file on your Ansible control node.
+- `run_once: true` – Ensures the CSV file is created only once.
 
-## Step 6: Run the playbook
+## Step 5: Run the CSV export playbook
 
-Run:
+Execute the following command:
 
 ```bash
 ansible-playbook -i nautobot_inventory.yml export_inventory.yml
 ```
 
-Ansible creates:
+Ansible will retrieve the devices from Nautobot and export their information into a CSV file.
+
+The generated file will be:
 
 ```text
 nautobot_device_inventory.csv
 ```
 
-Example CSV output:
+## Step 6: Check the CSV output
+
+Open the generated CSV file.
+
+Example output:
 
 ```csv
 Device,Status,Role,Location
@@ -127,29 +134,56 @@ Switch-01,Active,Switch,Makati
 Firewall-01,Active,Firewall,Cebu
 ```
 
-The values above are examples only.
+*The device names and values above are examples only.*
 
-## How it works
+You can open this CSV file using Microsoft Excel or any spreadsheet application.
 
-1. Ansible connects to Nautobot using the inventory plugin.
+## How everything works
+
+1. Ansible connects to Nautobot using the API token.
 2. Nautobot returns the device inventory.
-3. Ansible creates inventory hosts and their variables.
-4. The playbook reads those variables.
-5. Ansible exports the information to CSV.
+3. Ansible creates inventory hosts and their associated variables.
+4. The playbook reads the device information using `hostvars`.
+5. Ansible generates a CSV file containing the device information.
 
 ## Useful commands
 
+**Display devices from Nautobot:**
+
 ```bash
-# Display devices from Nautobot
 ansible-inventory -i nautobot_inventory.yml --list
+```
 
-# Display inventory groups
+**Display inventory groups:**
+
+```bash
 ansible-inventory -i nautobot_inventory.yml --graph
+```
 
-# Export devices to CSV
+**Export devices to CSV:**
+
+```bash
 ansible-playbook -i nautobot_inventory.yml export_inventory.yml
 ```
 
-**Remember:** `nautobot_inventory.yml` retrieves the devices. `export_inventory.yml` uses those devices to create the CSV file.
+## Final project structure
 
-For production, set `validate_certs: true` and make sure your Nautobot certificate is trusted. The exact plugin options and field paths can depend on your installed collection and Nautobot version.
+After running the playbook, your project directory should look like this:
+
+```text
+project/
+├── nautobot_inventory.yml
+├── export_inventory.yml
+└── nautobot_device_inventory.csv
+```
+
+## Important reminders
+
+- `nautobot_inventory.yml` connects to Nautobot and retrieves the devices.
+- `export_inventory.yml` processes the retrieved devices and exports their information to CSV.
+- The API token is hardcoded for demonstration purposes.
+- Avoid uploading your real API token to GitHub or sharing it publicly.
+- For production environments, consider using Ansible Vault to protect credentials.
+- For production, set `validate_certs: true` and ensure the Nautobot certificate is trusted.
+
+**That's it!** You now have an Ansible dynamic inventory that retrieves network devices from Nautobot and automatically exports their information into a CSV file.
