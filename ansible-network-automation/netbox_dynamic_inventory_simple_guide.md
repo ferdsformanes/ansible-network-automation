@@ -2,15 +2,15 @@
 
 ## What does this do?
 
-Instead of manually listing your network devices in an Ansible inventory file, Ansible retrieves device information directly from NetBox using its API.
+Instead of manually listing your network devices in an Ansible inventory file, Ansible retrieves device information directly from NetBox using the NetBox Dynamic Inventory plugin.
 
 In this guide, you will:
 
 1. Configure Ansible to retrieve devices from NetBox using Dynamic Inventory.
 2. Test the NetBox Dynamic Inventory.
-3. Connect to the NetBox API using Ansible.
-4. Retrieve device information from the `/api/dcim/devices/` endpoint.
-5. Export the retrieved device information into a CSV file.
+3. Create an Ansible playbook to read the dynamically discovered devices.
+4. Extract device attributes using Ansible `hostvars`.
+5. Export the device inventory into a CSV file.
 
 You will create two files:
 
@@ -51,9 +51,16 @@ token: "YOUR_NETBOX_API_TOKEN"
 validate_certs: false
 
 compose:
-  netbox_status: status
-  netbox_role: role
-  netbox_location: location
+  netbox_id: id
+  netbox_status: status.label
+  netbox_role: role.name
+  netbox_site: site.name
+  netbox_manufacturer: device_type.manufacturer.name
+  netbox_device_type: device_type.model
+  netbox_platform: platform.name
+  netbox_rack: rack.name
+  netbox_tenant: tenant.name
+  netbox_serial: serial
 ```
 
 **Important:** Replace `YOUR_NETBOX_API_TOKEN` with your actual NetBox API token.
@@ -70,13 +77,24 @@ In this example, we are hardcoding the API token directly into the YAML file for
 | `validate_certs` | Disables SSL certificate validation for this demonstration. |
 | `compose` | Creates additional Ansible host variables from NetBox device attributes. |
 
-The `compose` section defines three additional variables:
+The `compose` section creates ten additional variables for each discovered device:
 
-- `netbox_status` – Device status.
-- `netbox_role` – Device role.
-- `netbox_location` – Device location.
+| Variable | Description |
+|---|---|
+| `netbox_id` | NetBox device ID. |
+| `netbox_status` | Device status. |
+| `netbox_role` | Device role. |
+| `netbox_site` | Device site. |
+| `netbox_manufacturer` | Device manufacturer. |
+| `netbox_device_type` | Device model. |
+| `netbox_platform` | Device platform. |
+| `netbox_rack` | Device rack. |
+| `netbox_tenant` | Device tenant. |
+| `netbox_serial` | Device serial number. |
 
 These variables are associated with the inventory hosts retrieved from NetBox.
+
+The device name is available through the Ansible inventory hostname.
 
 ## Step 3: Test the Dynamic Inventory
 
@@ -103,129 +121,109 @@ If the command fails, check the following:
 - Installed NetBox Ansible collection.
 - Required Python dependencies.
 - Network connectivity to the NetBox server.
+- YAML syntax and indentation.
 
 ## Step 4: Create the CSV Export Playbook
 
 Now, create another file named `export_inventory.yml`.
 
-This playbook uses Ansible's `uri` module to communicate directly with the NetBox REST API.
+This playbook uses the inventory retrieved by the NetBox Dynamic Inventory plugin.
+
+Instead of making another API request, it reads the device information using Ansible's `hostvars` variable.
 
 ```yaml
 ---
-- name: Export NetBox devices to CSV
-  hosts: localhost
+- name: Export NetBox inventory to CSV
+  hosts: all
   gather_facts: false
 
-  vars:
-    api_endpoint: "https://demo.netbox.dev"
-    netbox_token: "YOUR_NETBOX_API_TOKEN"
-
   tasks:
-    - name: Get NetBox devices
-      ansible.builtin.uri:
-        url: "{{ api_endpoint }}/api/dcim/devices/"
-        method: GET
-        headers:
-          Authorization: "Bearer {{ netbox_token }}"
-          Accept: "application/json"
-        validate_certs: false
-        return_content: true
-      register: devices
-
     - name: Export devices to CSV
       ansible.builtin.copy:
         dest: "{{ playbook_dir }}/netbox_devices.csv"
         content: |
           ID,Device Name,Status,Role,Site,Manufacturer,Device Type,Platform,Rack,Tenant,Serial
-          {% for device in devices.json.results %}
-          "{{ device.id | default('', true) }}","{{ device.name | default('', true) }}","{{ device.status.label | default('', true) }}","{{ device.role.name | default('', true) }}","{{ device.site.name | default('', true) }}","{{ device.device_type.manufacturer.name | default('', true) }}","{{ device.device_type.model | default('', true) }}","{{ device.platform.name | default('', true) }}","{{ device.rack.name | default('', true) }}","{{ device.tenant.name | default('', true) }}","{{ device.serial | default('', true) }}"
+          {% for device in ansible_play_hosts_all %}
+          "{{ hostvars[device].netbox_id | default('') }}","{{ device }}","{{ hostvars[device].netbox_status | default('') }}","{{ hostvars[device].netbox_role | default('') }}","{{ hostvars[device].netbox_site | default('') }}","{{ hostvars[device].netbox_manufacturer | default('') }}","{{ hostvars[device].netbox_device_type | default('') }}","{{ hostvars[device].netbox_platform | default('') }}","{{ hostvars[device].netbox_rack | default('') }}","{{ hostvars[device].netbox_tenant | default('') }}","{{ hostvars[device].netbox_serial | default('') }}"
           {% endfor %}
+      delegate_to: localhost
+      run_once: true
 ```
-
-Replace `YOUR_NETBOX_API_TOKEN` with the same API token used in `netbox_inventory.yml`.
 
 ### How does this playbook work?
 
-**1. Define the API connection**
+**1. Define the target hosts**
 
 ```yaml
-vars:
-  api_endpoint: "https://demo.netbox.dev"
-  netbox_token: "YOUR_NETBOX_API_TOKEN"
+- name: Export NetBox inventory to CSV
+  hosts: all
+  gather_facts: false
 ```
 
-These variables define the NetBox API endpoint and authentication token.
+- `hosts: all` – Targets all devices discovered by the NetBox Dynamic Inventory plugin.
+- `gather_facts: false` – Prevents Ansible from gathering facts from the network devices.
 
-**2. Retrieve devices from NetBox**
-
-```yaml
-- name: Get NetBox devices
-  ansible.builtin.uri:
-    url: "{{ api_endpoint }}/api/dcim/devices/"
-    method: GET
-    headers:
-      Authorization: "Bearer {{ netbox_token }}"
-      Accept: "application/json"
-    validate_certs: false
-    return_content: true
-  register: devices
-```
-
-The `uri` module sends an HTTP GET request to:
-
-```text
-https://demo.netbox.dev/api/dcim/devices/
-```
-
-This endpoint retrieves device information from NetBox.
-
-Here is what each parameter does:
-
-- `url` – Specifies the NetBox API endpoint.
-- `method: GET` – Retrieves device information.
-- `headers` – Sends the API token for authentication and requests JSON data.
-- `validate_certs: false` – Disables SSL certificate validation.
-- `return_content: true` – Returns the API response content.
-- `register: devices` – Stores the API response in an Ansible variable named `devices`.
-
-**3. Export the device information to CSV**
+**2. Create the CSV file**
 
 ```yaml
 - name: Export devices to CSV
   ansible.builtin.copy:
     dest: "{{ playbook_dir }}/netbox_devices.csv"
-    content: |
 ```
 
-The `copy` module creates a CSV file containing the retrieved device information.
+The `copy` module creates the CSV file.
 
 The `playbook_dir` variable ensures that the file is saved in the same directory as the playbook.
 
-**4. Extract information from the API response**
+**3. Extract device information using hostvars**
 
 ```jinja2
-{% for device in devices.json.results %}
+{% for device in ansible_play_hosts_all %}
 ```
 
-This Jinja2 loop processes each device returned by the NetBox API.
+This Jinja2 loop iterates through all hosts included in the current play.
 
-For every device, the playbook extracts the following information:
+For each device, the playbook uses `hostvars` to access its associated variables.
 
-| CSV Column | NetBox API Attribute |
+For example:
+
+```jinja2
+{{ hostvars[device].netbox_status | default('') }}
+```
+
+This retrieves the device status from the inventory variables.
+
+The `hostvars` variable allows Ansible to access information associated with other inventory hosts.
+
+**4. Understand the CSV fields**
+
+The playbook extracts the following information:
+
+| CSV Column | Ansible Variable |
 |---|---|
-| ID | `device.id` |
-| Device Name | `device.name` |
-| Status | `device.status.label` |
-| Role | `device.role.name` |
-| Site | `device.site.name` |
-| Manufacturer | `device.device_type.manufacturer.name` |
-| Device Type | `device.device_type.model` |
-| Platform | `device.platform.name` |
-| Rack | `device.rack.name` |
-| Tenant | `device.tenant.name` |
-| Serial | `device.serial` |
+| ID | `netbox_id` |
+| Device Name | Inventory hostname |
+| Status | `netbox_status` |
+| Role | `netbox_role` |
+| Site | `netbox_site` |
+| Manufacturer | `netbox_manufacturer` |
+| Device Type | `netbox_device_type` |
+| Platform | `netbox_platform` |
+| Rack | `netbox_rack` |
+| Tenant | `netbox_tenant` |
+| Serial | `netbox_serial` |
 
-The `default('', true)` filter ensures that missing or empty values are exported as blank fields instead of displaying `None`.
+The `default('')` filter ensures that missing values are exported as blank fields.
+
+**5. Understand delegate_to and run_once**
+
+```yaml
+delegate_to: localhost
+run_once: true
+```
+
+- `delegate_to: localhost` – Creates the CSV file on your Ansible control node instead of on the network devices.
+- `run_once: true` – Ensures that the CSV export task runs only once, even though the play targets multiple inventory hosts.
 
 ## Step 5: Run the CSV Export Playbook
 
@@ -235,15 +233,20 @@ Execute the following command:
 ansible-playbook -i netbox_inventory.yml export_inventory.yml
 ```
 
-Ansible will execute the playbook and retrieve device information from NetBox.
+Here's what happens when you execute the command:
 
-The generated CSV file will be:
+1. Ansible loads `netbox_inventory.yml`.
+2. The NetBox Dynamic Inventory plugin connects to NetBox.
+3. Ansible retrieves the devices and their associated variables.
+4. The export playbook processes the discovered inventory.
+5. Ansible uses `hostvars` to extract the device attributes.
+6. The CSV file is generated on your Ansible control node.
+
+The generated file will be:
 
 ```text
 netbox_devices.csv
 ```
-
-**Note:** The playbook runs against `localhost` because the API request and CSV file creation are performed on your Ansible control node. The Dynamic Inventory file is supplied using `-i`, but the CSV export task independently retrieves the device information through the REST API.
 
 ## Step 6: Check the CSV Output
 
@@ -253,35 +256,29 @@ Example output:
 
 ```csv
 ID,Device Name,Status,Role,Site,Manufacturer,Device Type,Platform,Rack,Tenant,Serial
-1,Router-01,Active,Router,Manila,Cisco,ISR 4331,IOS, Rack-01,IT,ABC123
+1,Router-01,Active,Router,Manila,Cisco,ISR 4331,IOS,Rack-01,IT,ABC123
 2,Switch-01,Active,Switch,Makati,Cisco,Catalyst 9300,IOS-XE,Rack-02,IT,DEF456
 3,Firewall-01,Active,Firewall,Cebu,Fortinet,FortiGate,FortiOS,Rack-03,Security,GHI789
 ```
 
 *The device names and values above are examples only.*
 
-You can open the generated CSV file using Microsoft Excel or any spreadsheet application.
+You can open this CSV file using Microsoft Excel or any spreadsheet application.
 
 ## How Everything Works
 
-There are two separate processes in this project.
-
-**Process 1: NetBox Dynamic Inventory**
+The entire process uses NetBox Dynamic Inventory.
 
 1. Ansible reads `netbox_inventory.yml`.
 2. The NetBox Dynamic Inventory plugin connects to NetBox.
-3. NetBox returns the available device inventory.
-4. Ansible creates inventory hosts and their associated variables.
-5. You can inspect the inventory using `ansible-inventory`.
+3. NetBox returns the device inventory.
+4. Ansible dynamically creates inventory hosts and their associated variables.
+5. Ansible executes `export_inventory.yml`.
+6. The playbook uses `hostvars` to retrieve the device attributes.
+7. Jinja2 processes the inventory information.
+8. The `copy` module generates the CSV file.
 
-**Process 2: NetBox API and CSV Export**
-
-1. Ansible executes `export_inventory.yml`.
-2. The `uri` module sends a GET request to the NetBox API.
-3. NetBox returns device information in JSON format.
-4. Ansible stores the response in the `devices` variable.
-5. Jinja2 processes the returned device records.
-6. The `copy` module creates `netbox_devices.csv`.
+There is no separate REST API request using the `uri` module. The playbook reuses the inventory information retrieved by the Dynamic Inventory plugin.
 
 ## Useful Commands
 
@@ -316,13 +313,12 @@ project/
 
 ## Important Reminders
 
-- `netbox_inventory.yml` configures the NetBox Dynamic Inventory plugin.
-- `export_inventory.yml` retrieves device information directly from the NetBox REST API and exports it to CSV.
-- The Dynamic Inventory plugin and the API export playbook are separate processes.
+- `netbox_inventory.yml` configures the NetBox Dynamic Inventory plugin and retrieves device information.
+- `export_inventory.yml` reads the dynamically discovered devices using `hostvars` and exports their information to CSV.
 - The API token is hardcoded for demonstration purposes.
 - Avoid uploading your real API token to GitHub or sharing it publicly.
 - For production environments, consider using Ansible Vault to protect credentials.
 - For production, set `validate_certs: true` and ensure the NetBox certificate is trusted.
-- The current API request processes the `results` returned in a single response. If your NetBox instance has more devices than the API page size, implement pagination to retrieve all devices.
+- The Dynamic Inventory plugin retrieves the inventory before the playbook runs. If your NetBox instance has many devices, check that the plugin's inventory filters and pagination settings include the devices you intend to export.
 
-**That's it!** You now have an Ansible project that connects to NetBox, retrieves network device information using its REST API, and automatically exports the results into a CSV file.
+**That's it!** You now have an Ansible Dynamic Inventory that retrieves network devices directly from NetBox and automatically exports their information into a CSV file.
