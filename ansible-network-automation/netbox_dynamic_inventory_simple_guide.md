@@ -458,6 +458,14 @@ There is no separate REST API request using the `uri` module. The playbook reuse
 ansible-inventory -i netbox_inventory.yml --list
 ```
 
+**Save NetBox Dynamic Inventory to a JSON file:**
+
+```bash
+ansible-inventory -i netbox_inventory.yml --list > netbox_inventory.json
+```
+
+This creates `netbox_inventory.json` in your current working directory, containing all discovered devices and their associated host variables.
+
 **Display inventory groups:**
 
 ```bash
